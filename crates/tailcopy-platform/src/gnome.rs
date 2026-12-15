@@ -8,6 +8,7 @@
 
 use std::collections::HashMap;
 use std::path::Path;
+use std::time::Duration;
 
 use futures_util::{Stream, StreamExt, stream};
 use zbus::{Connection, OwnedVariant, proxy};
@@ -22,6 +23,11 @@ pub const CLIENT_API: u32 = 1;
 const SUPPORTED_EXTENSION_API: std::ops::RangeInclusive<u32> = 1..=1;
 
 const SYSTEM_EXTENSION_DIR: &str = "/usr/share/gnome-shell/extensions";
+
+/// Longest wait for any reply from the shell. The capture loop awaits these calls, so
+/// one `GetContent` the shell never answers (a source app that never serves its data)
+/// would otherwise stop every later capture and shortcut (D-035).
+const METHOD_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[proxy(
     interface = "org.gnome.Shell.Extensions.TailCopy",
@@ -109,7 +115,10 @@ pub struct Gnome {
 
 impl Gnome {
     pub async fn connect() -> Result<Self> {
-        let conn = Connection::session().await?;
+        let conn = zbus::connection::Builder::session()
+            .method_timeout(METHOD_TIMEOUT)
+            .build()
+            .await?;
         let ext = ExtensionProxy::new(&conn).await?;
         let shell = ShellExtensionsProxy::new(&conn).await?;
         Ok(Gnome { conn, ext, shell })

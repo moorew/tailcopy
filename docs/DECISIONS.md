@@ -7,6 +7,22 @@ written into SPEC.md).
 
 ---
 
+## D-035 · Time limit on GNOME extension calls · applied
+
+On GNOME, TailCopy stayed running but stopped capturing and stopped answering its
+shortcuts (14 December, after about 3 days of uptime; nothing in the log). zbus waits
+forever for a method reply by default, and the GNOME capture loop awaits `GetContent`
+inline. The extension only replies once `St.Clipboard.get_content` calls back, which
+depends on the app that owns the clipboard serving the data. One copy that never got
+served left the loop waiting, so every later `ClipboardChanged` and
+`ShortcutActivated` sat unread. Opening TailCopy again only handed over to the stuck
+instance.
+
+The session connection used for the extension now has a 5 s method timeout
+(`zbus::connection::Builder::method_timeout`). A read that hits it is logged and
+skipped, like any other failed read, and the loop moves on. 5 s is well above the
+extension's own waits (500 ms modifier and present timeouts) and a large PNG transfer.
+
 ## D-034 · npm overrides for vulnerable phone build tooling · applied
 
 Dependabot flagged 16 advisories in `mobile/package-lock.json` (7 November). All are in
